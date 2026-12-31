@@ -21,7 +21,7 @@ The website stores response as only 'Yes' or 'No'. Chinese characters are suppor
 
 Running setup installs an authorized edit trigger. Tokens and invitation links then generate automatically when either guest sheet is updated.
 
-When a party submits `Yes`, `Confirmed Guests` receives one row per attending guest with the bride/groom side, party names, guest name, tea ceremony response, dietary requirements, notes, and submission time. A resubmission replaces that party's compiled rows. Changing the RSVP to `No` removes those rows from the compilation while preserving the original RSVP record.
+When a party submits `Yes`, they can select any number of attending guests from 1 up to the `seats` value on their invitation. `Confirmed Guests` then receives one row per attending guest with the bride/groom side, party names, guest name, tea ceremony response, dietary requirements, notes, and submission time. A resubmission can change the attendance count and replaces that party's compiled rows. Changing the RSVP to `No` removes those rows from the compilation while preserving the original RSVP record.
 
 When a guest reopens the same personalised RSVP link, the website retrieves and displays their existing response. They can review the saved attendance choice, guest names, tea ceremony response, dietary requirements, and notes before submitting an update.
 

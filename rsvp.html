@@ -35,7 +35,7 @@
         <div class="double-happiness" aria-hidden="true">囍</div>
         <h1 id="rsvp-heading" data-i18n="heading">Kindly RSVP</h1>
         <img class="heading-knot" src="assets/optimized/motif-knot.png" width="512" height="316" alt="" />
-        <p class="deadline" data-i18n="deadline">Please respond by 1 February 2027.</p>
+        <p class="deadline" data-i18n="deadline">Please respond by 1 March 2027.</p>
         <p class="intro is-loading" id="lookup-intro" data-i18n="loadingInvitation">
           Loading your invitation…
         </p>
@@ -71,10 +71,13 @@
           </fieldset>
 
           <div class="hidden" id="attendance-details">
+            <p class="attendee-count-help" id="attendee-count-help" data-i18n="attendeeCountHelp">
+              If only some members of your party are attending, select the number coming below.
+            </p>
             <div class="form-grid">
               <div class="field">
                 <label for="attendee-count" data-i18n="numberAttending">Number attending</label>
-                <select id="attendee-count"></select>
+                <select id="attendee-count" aria-describedby="attendee-count-help"></select>
               </div>
 
               <div class="field hidden" id="tea-field">

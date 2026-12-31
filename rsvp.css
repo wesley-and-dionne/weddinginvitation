@@ -186,6 +186,13 @@ textarea { min-height: 72px; resize: vertical; }
 
 fieldset { margin: 0 0 26px; padding: 0; border: 0; }
 .attendance-fieldset { text-align: center; }
+.attendee-count-help {
+  max-width: 560px;
+  margin: -8px auto 22px;
+  color: rgba(62, 38, 38, .76);
+  text-align: center;
+  text-wrap: balance;
+}
 .radio-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 150px));

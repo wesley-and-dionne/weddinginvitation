@@ -28,7 +28,7 @@ const translations = {
     teaInfoTitle: "Tea Ceremony Information",
     teaInfoCopy:
       "During the tea ceremony, invited relatives of the bride and groom will be welcomed to accept tea and offer blessings to the couple.",
-    rsvpDeadline: "Kindly RSVP by 1 February 2027",
+    rsvpDeadline: "Kindly RSVP by 1 March 2027",
     rsvpButton: "Click Here to RSVP",
   },
   zh: {
@@ -60,7 +60,7 @@ const translations = {
     teaInfoTitle: "敬茶仪式",
     teaInfoCopy:
       "敬茶仪式期间，诚邀新郎与新娘的受邀亲属接受新人奉茶，并为新人送上祝福。",
-    rsvpDeadline: "敬请于2027年2月1日前回复",
+    rsvpDeadline: "敬请于2027年3月1日前回复",
     rsvpButton: "点击此处回复",
   },
 };
