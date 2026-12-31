@@ -1,6 +1,9 @@
 var RSVP_CONFIG = {
   SHEET_NAMES: ["Bride Guests", "Groom Guests"],
   CONFIRMED_SHEET_NAME: "Confirmed Guests",
+  TABLE_PLAN_SHEET_NAME: "Table Plan",
+  TABLE_PLAN_PREFERRED_CAPACITY: 10,
+  TABLE_PLAN_MAX_CAPACITY: 11,
   HOTEL_SHEET_NAME: "Hotel Interest",
   WEBSITE_URL: "https://wesley-and-dionne.github.io/weddinginvitation/",
   PROPERTY_NAME: "WEDDING_RSVP_SPREADSHEET_ID",
@@ -39,6 +42,16 @@ var RSVP_CONFIG = {
     "notes",
     "submittedAt"
   ],
+  TABLE_PLAN_ASSIGNMENT_HEADERS: [
+    "tableNumber",
+    "guestName",
+    "partyNameEnglish",
+    "partyNameChinese",
+    "guestSide",
+    "dietary",
+    "notes",
+    "guestKey"
+  ],
   HOTEL_HEADERS: [
     "token",
     "guestSide",
@@ -64,6 +77,7 @@ function onOpen() {
     .createMenu("Wedding RSVP")
     .addItem("Set up wedding sheets", "setupWeddingRsvp")
     .addItem("Generate missing links", "generateMissingTokensAndLinks")
+    .addItem("Rebuild table plan", "rebuildTablePlan")
     .addToUi();
 }
 
@@ -91,7 +105,8 @@ function setupWeddingRsvp() {
   formatHotelSheet_(hotelSheet);
   installGuestEditTrigger_(spreadsheet);
   generateMissingTokensAndLinks();
-  spreadsheet.toast("Wedding RSVP and hotel-interest sheets are ready.", "Wedding RSVP", 6);
+  rebuildTablePlan_();
+  spreadsheet.toast("Wedding RSVP, table-plan, and hotel-interest sheets are ready.", "Wedding RSVP", 6);
 }
 
 function generateMissingTokensAndLinks() {
@@ -309,6 +324,7 @@ function doPost(event) {
       notes,
       now
     );
+    rebuildTablePlan_();
     SpreadsheetApp.flush();
     return json_({ success: true });
   } catch (error) {
@@ -456,6 +472,257 @@ function formatConfirmedSheet_(sheet) {
   sheet.setColumnWidth(columns.guestName, 180);
   sheet.setColumnWidth(columns.dietary, 180);
   sheet.setColumnWidth(columns.notes, 240);
+}
+
+function rebuildTablePlan() {
+  rebuildTablePlan_();
+}
+
+function rebuildTablePlan_() {
+  var spreadsheet = SpreadsheetApp.openById(
+    PropertiesService.getScriptProperties().getProperty(RSVP_CONFIG.PROPERTY_NAME)
+  );
+  var sheet = spreadsheet.getSheetByName(RSVP_CONFIG.TABLE_PLAN_SHEET_NAME)
+    || spreadsheet.insertSheet(RSVP_CONFIG.TABLE_PLAN_SHEET_NAME);
+  var previousAssignments = readTableAssignments_(sheet);
+  var guests = getConfirmedGuests_(spreadsheet);
+  var tableCount = guests.length
+    ? Math.ceil(guests.length / RSVP_CONFIG.TABLE_PLAN_PREFERRED_CAPACITY)
+    : 0;
+  var summaryStartRow = 5;
+  var summaryRows = Math.max(tableCount, 1);
+  var assignmentTitleRow = summaryStartRow + summaryRows + 2;
+  var assignmentHeaderRow = assignmentTitleRow + 1;
+  var assignmentStartRow = assignmentHeaderRow + 1;
+  var assignmentEndRow = assignmentStartRow + Math.max(guests.length, 1) - 1;
+  var width = RSVP_CONFIG.TABLE_PLAN_ASSIGNMENT_HEADERS.length;
+
+  var existingFilter = sheet.getFilter();
+  if (existingFilter) existingFilter.remove();
+  sheet.clearContents();
+  sheet.clearFormats();
+  sheet.clearConditionalFormatRules();
+
+  sheet.getRange(1, 1, 1, width).setValues([["Table Plan", "", "", "", "", "", "", ""]]);
+  sheet.getRange(2, 1, 1, width).setValues([[
+    "Preferred guests per table",
+    RSVP_CONFIG.TABLE_PLAN_PREFERRED_CAPACITY,
+    "Maximum guests per table",
+    RSVP_CONFIG.TABLE_PLAN_MAX_CAPACITY,
+    "Confirmed guests",
+    guests.length,
+    "Recommended tables",
+    tableCount
+  ]]);
+  sheet.getRange(3, 1, 1, width).setValues([[
+    "Unassigned guests",
+    "",
+    "Assign table numbers in Guest assignments. Keep each table at 10 guests where possible and never above 11.",
+    "",
+    "",
+    "",
+    "",
+    ""
+  ]]);
+  sheet.getRange(3, 2).setFormula(
+    "=COUNTIFS($B$" + assignmentStartRow + ":$B$" + assignmentEndRow + ",\"<>\",$A$" + assignmentStartRow + ":$A$" + assignmentEndRow + ",\"\")"
+  );
+  sheet.getRange(4, 1, 1, 5).setValues([[
+    "Table Number",
+    "Guest Count",
+    "Preferred Seats Remaining",
+    "Capacity Status",
+    "Guests"
+  ]]);
+
+  if (tableCount) {
+    var summaryRowsValues = [];
+    var summaryFormulas = [];
+    var tableNumber;
+    for (tableNumber = 1; tableNumber <= tableCount; tableNumber += 1) {
+      summaryRowsValues.push([tableNumber, "", "", "", ""]);
+      summaryFormulas.push([
+        "=COUNTIF($A$" + assignmentStartRow + ":$A$" + assignmentEndRow + ",A" + (summaryStartRow + tableNumber - 1) + ")",
+        "=MAX(0," + RSVP_CONFIG.TABLE_PLAN_PREFERRED_CAPACITY + "-B" + (summaryStartRow + tableNumber - 1) + ")",
+        "=IF(B" + (summaryStartRow + tableNumber - 1) + ">" + RSVP_CONFIG.TABLE_PLAN_MAX_CAPACITY + ",\"Over capacity\",IF(B" + (summaryStartRow + tableNumber - 1) + "=" + RSVP_CONFIG.TABLE_PLAN_MAX_CAPACITY + ",\"Maximum 11\",IF(B" + (summaryStartRow + tableNumber - 1) + "=" + RSVP_CONFIG.TABLE_PLAN_PREFERRED_CAPACITY + ",\"Full\",\"Open\")))",
+        "=IFERROR(TEXTJOIN(\", \",TRUE,FILTER($B$" + assignmentStartRow + ":$B$" + assignmentEndRow + ",$A$" + assignmentStartRow + ":$A$" + assignmentEndRow + "=A" + (summaryStartRow + tableNumber - 1) + ")),\"\")"
+      ]);
+    }
+    sheet.getRange(summaryStartRow, 1, summaryRowsValues.length, 5).setValues(summaryRowsValues);
+    summaryFormulas.forEach(function (formulas, index) {
+      sheet.getRange(summaryStartRow + index, 2, 1, 4).setFormulas([formulas]);
+    });
+  } else {
+    sheet.getRange(summaryStartRow, 1, 1, 5)
+      .setValues([["No confirmed guests yet", "", "", "", ""]]);
+  }
+
+  sheet.getRange(assignmentTitleRow, 1, 1, width)
+    .setValues([["Guest assignments", "", "", "", "", "", "", ""]]);
+  sheet.getRange(assignmentHeaderRow, 1, 1, width)
+    .setValues([[
+      "Table Number",
+      "Guest Name",
+      "Party Name English",
+      "Party Name Chinese",
+      "Guest Side",
+      "Dietary",
+      "Notes",
+      "Guest Key"
+    ]]);
+
+  if (guests.length) {
+    var assignmentRows = guests.map(function (guest) {
+      return [
+        previousAssignments[guest.guestKey] || "",
+        guest.guestName,
+        guest.partyNameEnglish,
+        guest.partyNameChinese,
+        guest.guestSide,
+        guest.dietary,
+        guest.notes,
+        guest.guestKey
+      ];
+    });
+    sheet.getRange(assignmentStartRow, 1, assignmentRows.length, width).setValues(assignmentRows);
+    sheet.getRange(assignmentStartRow, 1, assignmentRows.length, 1)
+      .setDataValidation(
+        SpreadsheetApp.newDataValidation()
+          .requireNumberBetween(1, 99)
+          .setAllowInvalid(true)
+          .build()
+      );
+    sheet.getRange(assignmentHeaderRow, 1, assignmentRows.length + 1, width).createFilter();
+  }
+
+  formatTablePlan_(sheet, summaryStartRow, summaryRows, assignmentTitleRow, assignmentHeaderRow, assignmentStartRow, assignmentEndRow, width);
+}
+
+function getConfirmedGuests_(spreadsheet) {
+  var sheet = spreadsheet.getSheetByName(RSVP_CONFIG.CONFIRMED_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+
+  ensureConfirmedHeaders_(sheet);
+  var columns = getConfirmedHeaderMap_(sheet);
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  var occurrences = {};
+
+  return rows.map(function (row) {
+    var token = clean_(row[columns.token - 1], 100);
+    var guestName = clean_(row[columns.guestName - 1], 120);
+    if (!token || !guestName) return null;
+
+    var baseKey = token + "|" + guestName;
+    occurrences[baseKey] = (occurrences[baseKey] || 0) + 1;
+    return {
+      guestKey: baseKey + "|" + occurrences[baseKey],
+      guestName: guestName,
+      partyNameEnglish: clean_(row[columns.partyNameEnglish - 1], 120),
+      partyNameChinese: clean_(row[columns.partyNameChinese - 1], 120),
+      guestSide: clean_(row[columns.guestSide - 1], 40),
+      dietary: clean_(row[columns.dietary - 1], RSVP_CONFIG.MAX_NOTE_LENGTH),
+      notes: clean_(row[columns.notes - 1], RSVP_CONFIG.MAX_NOTE_LENGTH)
+    };
+  }).filter(function (guest) {
+    return Boolean(guest);
+  });
+}
+
+function readTableAssignments_(sheet) {
+  var assignments = {};
+  if (!sheet || sheet.getLastRow() < 1) return assignments;
+
+  var values = sheet.getDataRange().getDisplayValues();
+  var headerRowIndex = -1;
+  var rowIndex;
+  for (rowIndex = 0; rowIndex < values.length; rowIndex += 1) {
+    if (values[rowIndex].indexOf("Guest Key") !== -1) {
+      headerRowIndex = rowIndex;
+      break;
+    }
+  }
+  if (headerRowIndex === -1) return assignments;
+
+  var headers = values[headerRowIndex];
+  var tableColumn = headers.indexOf("Table Number");
+  var keyColumn = headers.indexOf("Guest Key");
+  if (tableColumn === -1 || keyColumn === -1) return assignments;
+
+  for (rowIndex = headerRowIndex + 1; rowIndex < values.length; rowIndex += 1) {
+    var key = clean_(values[rowIndex][keyColumn], 180);
+    if (key) assignments[key] = clean_(values[rowIndex][tableColumn], 10);
+  }
+  return assignments;
+}
+
+function formatTablePlan_(sheet, summaryStartRow, summaryRows, assignmentTitleRow, assignmentHeaderRow, assignmentStartRow, assignmentEndRow, width) {
+  sheet.setFrozenRows(assignmentHeaderRow);
+  sheet.getRange(1, 1, 1, width)
+    .setFontSize(14)
+    .setFontWeight("bold")
+    .setFontColor("#3e2626");
+  sheet.getRange(2, 1, 1, width)
+    .setBackground("#fff2e7")
+    .setFontWeight("bold")
+    .setVerticalAlignment("middle");
+  sheet.getRange(3, 1, 1, width)
+    .setVerticalAlignment("middle")
+    .setWrap(true);
+  sheet.getRange(3, 1, 1, 2).setFontWeight("bold");
+  sheet.getRange(3, 3, 1, width - 2).setFontStyle("italic").setFontColor("#777777");
+  sheet.getRange(4, 1, 1, 5)
+    .setBackground("#b61b21")
+    .setFontColor("#fff8f1")
+    .setFontWeight("bold")
+    .setHorizontalAlignment("center");
+  sheet.getRange(assignmentTitleRow, 1, 1, width)
+    .setFontWeight("bold")
+    .setFontColor("#b61b21");
+  sheet.getRange(assignmentHeaderRow, 1, 1, width)
+    .setBackground("#b61b21")
+    .setFontColor("#fff8f1")
+    .setFontWeight("bold")
+    .setHorizontalAlignment("center")
+    .setWrap(true);
+  sheet.getRange(summaryStartRow, 1, summaryRows, 5).setVerticalAlignment("middle");
+  sheet.getRange(summaryStartRow, 2, summaryRows, 3).setHorizontalAlignment("center");
+  sheet.getRange(assignmentStartRow, 1, Math.max(1, assignmentEndRow - assignmentStartRow + 1), 1)
+    .setHorizontalAlignment("center");
+  sheet.getRange(assignmentStartRow, 8, Math.max(1, assignmentEndRow - assignmentStartRow + 1), 1)
+    .setFontColor("#777777");
+
+  sheet.setColumnWidth(1, 105);
+  sheet.setColumnWidth(2, 180);
+  sheet.setColumnWidth(3, 180);
+  sheet.setColumnWidth(4, 160);
+  sheet.setColumnWidth(5, 110);
+  sheet.setColumnWidth(6, 180);
+  sheet.setColumnWidth(7, 240);
+  sheet.setColumnWidth(8, 210);
+
+  if (summaryRows) {
+    var statusRange = sheet.getRange(summaryStartRow, 4, summaryRows, 1);
+    sheet.setConditionalFormatRules([
+      SpreadsheetApp.newConditionalFormatRule()
+        .whenTextEqualTo("Over capacity")
+        .setBackground("#f4cccc")
+        .setFontColor("#990000")
+        .setRanges([statusRange])
+        .build(),
+      SpreadsheetApp.newConditionalFormatRule()
+        .whenTextEqualTo("Maximum 11")
+        .setBackground("#fff2cc")
+        .setFontColor("#7f6000")
+        .setRanges([statusRange])
+        .build(),
+      SpreadsheetApp.newConditionalFormatRule()
+        .whenNumberGreaterThan(0)
+        .setBackground("#f4cccc")
+        .setFontColor("#990000")
+        .setRanges([sheet.getRange(3, 2)])
+        .build()
+    ]);
+  }
 }
 
 function getHotelHeaderMap_(sheet) {
